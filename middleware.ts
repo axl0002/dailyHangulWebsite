@@ -2,6 +2,10 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+    const path = request.nextUrl.pathname;
+    if (path.startsWith('/add/') || path === '/.well-known/apple-app-site-association' || path === '/.well-known/assetlinks.json') {
+        return NextResponse.next();
+    }
     let response = NextResponse.next({
         request: {
             headers: request.headers,
