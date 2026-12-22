@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { refreshQueueCounts } from "../components/queue-counts";
 import { supabase } from "@/lib/supabase";
 
 // Focused review surface for the level-6 re-cut (level_proposals): reviewers
@@ -97,6 +98,7 @@ export default function LevelProposalsPage() {
             setRows(rs => rs.map(r => r.character_id === row.character_id ? { ...r, final_level: prev } : r));
             alert("Couldn't save: " + error.message);
         } else {
+            refreshQueueCounts();
             setSummary(s => s && {
                 ...s,
                 perLevel: { ...s.perLevel, [prev]: s.perLevel[prev] - 1, [newLevel]: (s.perLevel[newLevel] ?? 0) + 1 },

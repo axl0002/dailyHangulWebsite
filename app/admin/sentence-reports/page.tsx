@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import DailyReadingReports, { type ReadingKind } from "./DailyReadingReports";
+import { useQueueCounts, refreshQueueCounts } from "../components/queue-counts";
 import CharacterEditModal, { Character } from "../components/CharacterEditModal";
 
 // Register-aware reports (app build 42+) append ' [formal|standard|informal]'
@@ -41,7 +43,38 @@ type ReportingUser = {
     timezone: string | null;
 };
 
+const sources = [
+    ["example", "Example Sentences", "examples"],
+    ["sentence", "Daily Sentences", "sentences"],
+    ["story", "Daily Stories", "stories"],
+] as const;
+
 export default function SentenceReportsPage() {
+    const [source, setSource] = useState<"example" | ReadingKind>("example");
+    const counts = useQueueCounts();
+    return <>
+        <h1 className="mb-6 text-2xl font-bold">Sentence Reports</h1>
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Report source">
+            {sources.map(([value, label, key]) => (
+                <button key={value} type="button" aria-pressed={source === value}
+                    className={`rounded-md border px-3 py-2 text-sm ${source === value ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-700"}`}
+                    onClick={() => setSource(value)}>
+                    {label}{counts[key] !== undefined && ` (${counts[key]})`}
+                </button>
+            ))}
+        </div>
+        {source === "example" ? <ExampleSentenceReports /> :
+            <DailyReadingReports key={source} kind={source} language="Korean" />}
+    </>;
+}
+
+// Keep the Korean text and profile lookups bounded as the queue grows.
+const pageSize = 25;
+
+function ExampleSentenceReports() {
+    const [page, setPage] = useState(0);
+    const [hasMore, setHasMore] = useState(false);
+    const [reload, setReload] = useState(0);
     const [reports, setReports] = useState<SentenceReport[]>([]);
     const [usersById, setUsersById] = useState<Record<string, ReportingUser>>({});
     const [loading, setLoading] = useState(true);
@@ -75,6 +108,7 @@ export default function SentenceReportsPage() {
 
     const fetchReports = useCallback(async () => {
         setLoading(true);
+        setError(null);
         try {
             let query = supabase
                 .from("sentence_reports")
@@ -86,11 +120,17 @@ export default function SentenceReportsPage() {
                 query = query.order('created_at', { ascending: false });
             }
 
-            const { data, error } = await query;
+            const start = page * pageSize;
+            const { data, error } = await query.order("id").range(start, start + pageSize);
 
             if (error) throw error;
 
-            const loadedReports = data || [];
+            const loadedReports = (data ?? []).slice(0, pageSize);
+            setHasMore((data?.length ?? 0) > pageSize);
+            if (!loadedReports.length && page > 0) {
+                setPage(page - 1);
+                return;
+            }
             setReports(loadedReports);
 
             const uniqueKorean = Array.from(
@@ -173,7 +213,7 @@ export default function SentenceReportsPage() {
         } finally {
             setLoading(false);
         }
-    }, [sortField, sortOrder]);
+    }, [page, sortField, sortOrder]);
 
     const handlePlayAudio = (key: string, audioUrl: string | null | undefined) => {
         if (!audioUrl) return;
@@ -213,9 +253,10 @@ export default function SentenceReportsPage() {
 
     useEffect(() => {
         fetchReports();
-    }, [fetchReports]);
+    }, [fetchReports, reload]);
 
     const handleSort = (field: SortField) => {
+        setPage(0);
         if (sortField === field) {
             setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
         } else {
@@ -254,17 +295,17 @@ export default function SentenceReportsPage() {
 
         try {
             // Database is set to CASCADE delete related reports automatically
-            const { error } = await supabase
+            const { data, error } = await supabase
                 .from("characters")
                 .delete()
-                .eq("id", characterId);
+                .eq("id", characterId)
+                .select("id").single();
 
-            if (error) throw error;
+            if (error || !data) throw new Error("Could not delete this word.");
 
+            refreshQueueCounts();
             alert("Word and associated reports deleted successfully.");
-
-            // Remove reports associated with this character from the view
-            setReports(prev => prev.filter(r => r.character_id !== characterId));
+            setReload(value => value + 1);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : "Unknown error";
             alert("Error deleting char: " + message);
@@ -277,15 +318,17 @@ export default function SentenceReportsPage() {
         }
 
         try {
-            const { error } = await supabase
+            const { data, error } = await supabase
                 .from("sentence_reports")
                 .delete()
-                .eq("id", reportId);
+                .eq("id", reportId)
+                .select("id").single();
 
-            if (error) throw error;
+            if (error || !data) throw new Error("Could not delete this report.");
 
+            refreshQueueCounts();
             alert("Report deleted successfully.");
-            setReports(prev => prev.filter(r => r.id !== reportId));
+            setReload(value => value + 1);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : "Unknown error";
             alert("Error deleting report: " + message);
@@ -313,8 +356,6 @@ export default function SentenceReportsPage() {
 
     return (
         <div>
-            <h1 className="text-2xl font-bold mb-6">Sentence Reports</h1>
-
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 {/* Column Toggles */}
                 <div className="flex flex-wrap gap-2 items-center justify-end w-full">
@@ -523,6 +564,12 @@ export default function SentenceReportsPage() {
                     </tbody>
                 </table>
             </div>
+
+            {(page > 0 || hasMore) && <nav aria-label="Example report pages" className="mt-4 flex items-center justify-end gap-4 text-sm">
+                <button type="button" className="disabled:opacity-50" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
+                <span>Page {page + 1}</span>
+                <button type="button" className="disabled:opacity-50" disabled={!hasMore} onClick={() => setPage(value => value + 1)}>Next</button>
+            </nav>}
 
             {/* Edit Modal */}
             {showModal && editingCharacter && (

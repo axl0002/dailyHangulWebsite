@@ -132,11 +132,19 @@ function PhotoReview({ api, item, actor, disabled, save }: {
   const ready = mayApprove(item);
   const approvalNote = reviewNote(true, note);
   const rejectionNote = reviewNote(false, note);
-  const invalidNote = approvalNote === null;
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const [reasonRequired, setReasonRequired] = useState(false);
+  const invalidNote = approvalNote === null || (reasonRequired && !rejectionNote);
 
   const prepare = (approve: boolean) => {
     const entry = approve ? approvalNote : rejectionNote;
-    if (!entry || disabled || !canDecide || (approve && !ready)) return;
+    if (disabled || !canDecide || (approve && !ready)) return;
+    if (!entry) {
+      setReasonRequired(!approve);
+      noteField.current?.focus();
+      return;
+    }
+    setReasonRequired(false);
     setError("");
     setDecision({ id: item.id, approve, note: entry, revision: item.revision,
       expected_actor: actor, request_id: crypto.randomUUID() });
@@ -176,18 +184,19 @@ function PhotoReview({ api, item, actor, disabled, save }: {
     </div> : <>
       {!ready && <p className="text-sm text-amber-800">Approval is unavailable until both safety checks finish.</p>}
       <label className="block text-sm font-medium">Review note
-        <textarea className="mt-1 block w-full rounded-lg border border-gray-300 p-2" value={note} rows={3}
+        <textarea ref={noteField} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" value={note} rows={3}
           maxLength={1000} disabled={disabled} placeholder="Add a note or reason for rejection"
           aria-describedby="review-note-help" aria-invalid={invalidNote}
           onChange={event => setNote(event.target.value)} />
       </label>
-      <p id="review-note-help" className={invalidNote ? "text-sm text-red-800" : "text-sm text-gray-600"}>
-        {invalidNote ? "Enter at least 3 characters or clear the note to approve." :
+      <p id="review-note-help" aria-live="polite" className={invalidNote ? "text-sm text-red-800" : "text-sm text-gray-600"}>
+        {reasonRequired && !rejectionNote ? "Enter a reason of at least 3 characters to reject this photo." :
+          invalidNote ? "Enter at least 3 characters or clear the note to approve." :
           "Optional for approval. To reject, enter a reason of at least 3 characters."}
       </p>
       <div className="flex flex-wrap gap-2">
-        <button className={primary} disabled={disabled || !approvalNote || !ready} onClick={() => prepare(true)}>Approve profile photo</button>
-        <button className={button + " text-red-800"} disabled={disabled || !rejectionNote} onClick={() => prepare(false)}>Reject profile photo</button>
+        <button className={primary} disabled={disabled || !ready} onClick={() => prepare(true)}>Approve profile photo</button>
+        <button className={button + " text-red-800"} disabled={disabled} onClick={() => prepare(false)}>Reject profile photo</button>
       </div>
     </>)}
   </section>;
