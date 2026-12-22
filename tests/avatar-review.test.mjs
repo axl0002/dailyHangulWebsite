@@ -205,3 +205,21 @@ test("the Profile photos route admits admins and moderators only", async () => {
         assert.equal(result, !role ? "/admin/login" : role === "learner" ? "/" : "allowed");
     }
 });
+
+test("an empty approval uses the displayed audit entry and rejection still needs a reason", async () => {
+    const { adapter, api, calls } = mock({ rpc: () => ({
+        data: { updated: true, revision: item.revision + 1, state: "approved" },
+    }) });
+    const note = adapter.reviewNote(true, "   ");
+    assert.equal(note, "Profile photo approved.");
+    assert.equal(adapter.reviewNote(true, ""), note);
+    assert.equal(adapter.reviewNote(false, "   "), null);
+    for (const approve of [true, false]) {
+        assert.equal(adapter.reviewNote(approve, " ok "), null);
+        assert.equal(adapter.reviewNote(approve, " Custom note "), "Custom note");
+        assert.equal(adapter.reviewNote(approve, "x".repeat(1001)), null);
+    }
+    await api.decide({ ...intent, note });
+    assert.equal(calls[0].p_args.note, note);
+    assert.equal(calls[0].p_args.approve, true);
+});
