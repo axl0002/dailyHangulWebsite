@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.co.joywise.dailyhangul",
+      "sha256_cert_fingerprints": [
+        "75:56:64:5E:98:CD:76:D3:01:44:0E:C7:DB:62:EA:66:8A:CF:AF:CF:E3:27:9B:C8:58:80:21:7C:71:E2:11:71"
+      ]
+    }
+  }
+]

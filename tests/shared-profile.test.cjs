@@ -42,11 +42,9 @@ test('iOS association is JSON and only matches profile paths', async () => {
   }] } });
 });
 
-test('Android links authorize only the Hangul Play signer without deployment configuration', async () => {
-  const response = load('app/.well-known/assetlinks.json/route.ts').GET();
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'application/json');
-  assert.deepEqual(await response.json(), [{
+test('Android links authorize only the Hangul Play app signing certificate', () => {
+  const file = path.join(__dirname, '../public/.well-known/assetlinks.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), [{
     relation: ['delegate_permission/common.handle_all_urls'],
     target: {
       namespace: 'android_app',
