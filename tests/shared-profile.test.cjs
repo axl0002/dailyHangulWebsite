@@ -42,26 +42,18 @@ test('iOS association is JSON and only matches profile paths', async () => {
   }] } });
 });
 
-test('Android links require a valid Hangul Play signing fingerprint', async () => {
-  const previous = process.env.HANGUL_PLAY_SIGNING_SHA256;
-  const association = load('app/.well-known/assetlinks.json/route.ts');
-  try {
-    for (const invalid of [undefined, 'invalid']) {
-      if (invalid === undefined) delete process.env.HANGUL_PLAY_SIGNING_SHA256;
-      else process.env.HANGUL_PLAY_SIGNING_SHA256 = invalid;
-      const response = association.GET();
-      assert.deepEqual(await response.json(), []);
-      assert.equal(response.headers.get('cache-control'), 'no-store');
-    }
-    const fingerprint = Array(32).fill('ab').join(':');
-    process.env.HANGUL_PLAY_SIGNING_SHA256 = fingerprint;
-    assert.deepEqual(await association.GET().json(), [{
-      relation: ['delegate_permission/common.handle_all_urls'],
-      target: { namespace: 'android_app', package_name: 'uk.co.joywise.dailyhangul',
-        sha256_cert_fingerprints: [fingerprint.toUpperCase()] },
-    }]);
-  } finally {
-    if (previous === undefined) delete process.env.HANGUL_PLAY_SIGNING_SHA256;
-    else process.env.HANGUL_PLAY_SIGNING_SHA256 = previous;
-  }
+test('Android links authorize only the Hangul Play signer without deployment configuration', async () => {
+  const response = load('app/.well-known/assetlinks.json/route.ts').GET();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json');
+  assert.deepEqual(await response.json(), [{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: 'uk.co.joywise.dailyhangul',
+      sha256_cert_fingerprints: [
+        '75:56:64:5E:98:CD:76:D3:01:44:0E:C7:DB:62:EA:66:8A:CF:AF:CF:E3:27:9B:C8:58:80:21:7C:71:E2:11:71',
+      ],
+    },
+  }]);
 });
